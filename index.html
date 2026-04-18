@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIR PIANO ✋🎹</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#000; color:#fff; font-family:'Share Tech Mono',monospace; overflow:hidden; height:100vh; width:100vw; }
+
+  #container { position:relative; width:100vw; height:100vh; }
+
+  #video {
+    position:absolute; width:100%; height:100%;
+    object-fit:cover; transform:scaleX(-1); opacity:0.85;
+    display:none;
+  }
+  #overlay {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    pointer-events:none;
+  }
+
+  /* ── LAUNCH SCREEN ── */
+  #launch {
+    position:absolute; inset:0;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px;
+    background: radial-gradient(ellipse at center, #0a0a1a 0%, #000 100%);
+    z-index:100;
+  }
+  #launch h1 {
+    font-family:'Orbitron',sans-serif; font-size:2rem; font-weight:900;
+    color:#00ffcc; text-shadow:0 0 30px #00ffcc; letter-spacing:.25em;
+  }
+  #launch p { font-size:.68rem; color:#555; letter-spacing:.12em; text-align:center; max-width:300px; line-height:1.8; }
+
+  .btn {
+    background:transparent; border:2px solid #00ffcc; color:#00ffcc;
+    font-family:'Orbitron',sans-serif; font-size:.9rem; font-weight:700;
+    letter-spacing:.2em; padding:14px 36px; cursor:pointer;
+    text-shadow:0 0 10px #00ffcc;
+    box-shadow:0 0 20px #00ffcc44, inset 0 0 20px #00ffcc11;
+    transition:all .3s;
+  }
+  .btn:hover { background:#00ffcc22; box-shadow:0 0 40px #00ffcc88,inset 0 0 30px #00ffcc22; }
+  .btn:disabled { opacity:.35; cursor:not-allowed; }
+
+  #err-box {
+    background:#ff003322; border:1px solid #ff0033;
+    padding:12px 22px; border-radius:4px;
+    font-size:.63rem; color:#ff6688; max-width:340px;
+    text-align:center; line-height:1.9; display:none;
+    white-space:pre-line;
+  }
+  #steps { font-size:.6rem; color:#00ffcc88; text-align:center; line-height:2.2; display:none; }
+  #steps span { display:block; }
+
+  /* ── HUD ── */
+  #hud { position:absolute; inset:0; pointer-events:none; display:none; }
+
+  #title {
+    position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    font-family:'Orbitron',sans-serif; font-size:1.2rem; font-weight:900;
+    letter-spacing:.25em; color:#00ffcc;
+    text-shadow:0 0 20px #00ffcc, 0 0 40px #00ffcc88; white-space:nowrap;
+  }
+
+  #pitch-wrap {
+    position:absolute; left:14px; top:70px; bottom:80px; width:26px;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  #pitch-lbl { font-size:.5rem; color:#ff6ec7; letter-spacing:.12em;
+    writing-mode:vertical-rl; transform:rotate(180deg); text-shadow:0 0 8px #ff6ec7; }
+  #pitch-track { flex:1; width:7px; background:#111; border-radius:4px;
+    border:1px solid #ff6ec744; position:relative; overflow:hidden; }
+  #pitch-fill { position:absolute; bottom:0; width:100%;
+    background:linear-gradient(to top,#ff6ec7,#c77dff); border-radius:4px;
+    transition:height .08s; box-shadow:0 0 10px #ff6ec7; height:50%; }
+
+  #tone-wrap {
+    position:absolute; right:14px; top:70px; bottom:80px; width:26px;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+  }
+  #tone-lbl { font-size:.5rem; color:#00e5ff; letter-spacing:.12em;
+    writing-mode:vertical-rl; transform:rotate(180deg); text-shadow:0 0 8px #00e5ff; }
+  #tone-track { flex:1; width:7px; background:#111; border-radius:4px;
+    border:1px solid #00e5ff44; position:relative; overflow:hidden; }
+  #tone-fill { position:absolute; bottom:0; width:100%;
+    background:linear-gradient(to top,#00e5ff,#00ffcc); border-radius:4px;
+    transition:height .08s; box-shadow:0 0 10px #00e5ff; height:50%; }
+
+  #note-display {
+    position:absolute; top:60px; left:50%; transform:translateX(-50%);
+    font-family:'Orbitron',sans-serif; font-size:2rem; font-weight:900;
+    color:#fff; text-shadow:0 0 30px #00ffcc;
+    min-width:140px; text-align:center;
+  }
+  #chord-display {
+    position:absolute; top:108px; left:50%; transform:translateX(-50%);
+    font-size:.65rem; color:#aaa; letter-spacing:.2em; text-align:center;
+  }
+
+  #finger-row {
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    display:flex; gap:5px; align-items:flex-end;
+  }
+  .fkey { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .fdot { width:20px; height:20px; border-radius:50%; border:2px solid #333; transition:all .1s; }
+  .fname { font-size:.48rem; color:#555; }
+
+  #info {
+    position:absolute; bottom:58px; left:50%; transform:translateX(-50%);
+    font-size:.52rem; color:#2a2a2a; text-align:center;
+    letter-spacing:.1em; white-space:nowrap;
+  }
+
+  .ripple {
+    position:absolute; border-radius:50%; pointer-events:none;
+    animation:rpl .6s ease-out forwards;
+  }
+  @keyframes rpl {
+    0%   { transform:translate(-50%,-50%) scale(0); opacity:1; }
+    100% { transform:translate(-50%,-50%) scale(3); opacity:0; }
+  }
+</style>
+</head>
+<body>
+<div id="container">
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="overlay"></canvas>
+
+  <!-- LAUNCH -->
+  <div id="launch">
+    <h1>✦ AIR PIANO ✦</h1>
+    <p>Camera tracks both hands in real-time.<br>Curl any finger down to play its note.</p>
+    <button class="btn" id="start-btn" onclick="startCamera()">▶ START CAMERA</button>
+    <div id="steps">
+      <span id="s1">① Requesting camera permission…</span>
+      <span id="s2" style="color:#333">② Loading hand tracker…</span>
+      <span id="s3" style="color:#333">③ All systems go!</span>
+    </div>
+    <div id="err-box"></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="title">✦ AIR PIANO ✦</div>
+    <div id="pitch-wrap">
+      <div id="pitch-lbl">PITCH</div>
+      <div id="pitch-track"><div id="pitch-fill"></div></div>
+    </div>
+    <div id="tone-wrap">
+      <div id="tone-lbl">TONE</div>
+      <div id="tone-track"><div id="tone-fill"></div></div>
+    </div>
+    <div id="note-display">—</div>
+    <div id="chord-display">RAISE BOTH HANDS</div>
+    <div id="info">LEFT HAND HEIGHT = PITCH &nbsp;|&nbsp; RIGHT HAND HEIGHT = BRIGHTNESS</div>
+    <div id="finger-row"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ── Notes ────────────────────────────────────────────────────────────────────
+const NOTES = [
+  {name:'C4', freq:261.63, color:'#ff4d6d'},
+  {name:'D4', freq:293.66, color:'#ff6b35'},
+  {name:'E4', freq:329.63, color:'#ffd60a'},
+  {name:'G4', freq:392.00, color:'#55d400'},
+  {name:'A4', freq:440.00, color:'#00c2ff'},
+  {name:'C5', freq:523.25, color:'#bf5af2'},
+  {name:'D5', freq:587.33, color:'#ff4d6d'},
+  {name:'E5', freq:659.25, color:'#ff6b35'},
+  {name:'G5', freq:783.99, color:'#ffd60a'},
+  {name:'A5', freq:880.00, color:'#00ffcc'},
+];
+
+// Build finger dots
+const row = $('finger-row');
+NOTES.forEach((n,i) => {
+  const d = document.createElement('div');
+  d.className = 'fkey';
+  d.innerHTML = `<div class="fdot" id="fd${i}" style="border-color:${n.color}44"></div><div class="fname" style="color:${n.color}77">${n.name}</div>`;
+  row.appendChild(d);
+});
+
+// ── Canvas ───────────────────────────────────────────────────────────────────
+const canvas = $('overlay');
+const cx = canvas.getContext('2d');
+function resize(){ canvas.width=innerWidth; canvas.height=innerHeight; }
+resize(); window.addEventListener('resize', resize);
+
+// ── Audio ────────────────────────────────────────────────────────────────────
+let actx, master, reverb;
+let active = {};
+let pitchMod=1, toneMod=0.5;
+
+function initAudio() {
+  actx = new (window.AudioContext||window.webkitAudioContext)();
+  master = actx.createGain(); master.gain.value=0.5; master.connect(actx.destination);
+  const buf=actx.createBuffer(2,actx.sampleRate*2,actx.sampleRate);
+  for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);}
+  reverb=actx.createConvolver(); reverb.buffer=buf;
+  const rg=actx.createGain(); rg.gain.value=.28; reverb.connect(rg); rg.connect(master);
+}
+
+function playNote(i, freq) {
+  if (!actx) return; stopNote(i);
+  const osc=actx.createOscillator(), filt=actx.createBiquadFilter(), gain=actx.createGain();
+  osc.type='triangle'; osc.frequency.value=freq*pitchMod;
+  filt.type='lowpass'; filt.frequency.value=300+toneMod*7700; filt.Q.value=1.2;
+  gain.gain.setValueAtTime(0,actx.currentTime);
+  gain.gain.linearRampToValueAtTime(.35,actx.currentTime+.02);
+  gain.gain.exponentialRampToValueAtTime(.12,actx.currentTime+.3);
+  gain.gain.exponentialRampToValueAtTime(.001,actx.currentTime+2);
+  osc.connect(filt); filt.connect(gain); gain.connect(master); gain.connect(reverb);
+  osc.start(); osc.stop(actx.currentTime+2.1);
+  active[i]={osc,gain};
+}
+function stopNote(i) {
+  if(active[i]){try{active[i].gain.gain.setTargetAtTime(.001,actx.currentTime,.05);}catch(e){} delete active[i];}
+}
+
+// ── Hand tracking ─────────────────────────────────────────────────────────────
+// MediaPipe tip indices per finger
+const L_TIPS=[20,16,12,8,4]; // left hand: pinky→thumb → notes 0-4
+const R_TIPS=[4,8,12,16,20]; // right hand: thumb→pinky → notes 5-9
+let prevSet=new Set(), trails=[];
+
+function onResults(res) {
+  const W=canvas.width, H=canvas.height;
+  cx.clearRect(0,0,W,H);
+  const nowSet=new Set(), played=[], allTips=[];
+  let lWrist=null, rWrist=null;
+
+  if (res.multiHandLandmarks && res.multiHandedness) {
+    res.multiHandLandmarks.forEach((lm, hi) => {
+      const label=res.multiHandedness[hi].label; // 'Left'/'Right' in mirrored cam
+      const isLeft=label==='Right';
+      const tips=isLeft?L_TIPS:R_TIPS;
+      const off=isLeft?0:5;
+      if(isLeft) lWrist=lm[0]; else rWrist=lm[0];
+
+      drawSkeleton(lm, isLeft?'#ff6ec7':'#00e5ff', W, H);
+
+      tips.forEach((ti,fi) => {
+        const idx=off+fi, tip=lm[ti], base=lm[ti-2]||lm[ti-1];
+        const sx=(1-tip.x)*W, sy=tip.y*H;
+        allTips.push({x:sx,y:sy,idx});
+        const bent=tip.y>base.y+0.042;
+        if(bent) {
+          nowSet.add(idx); played.push(NOTES[idx].name);
+          glowDot(sx,sy,NOTES[idx].color,16);
+          cx.fillStyle=NOTES[idx].color; cx.font='bold 12px monospace';
+          cx.fillText(NOTES[idx].name,sx+10,sy-6);
+          trails.push({x:sx,y:sy,color:NOTES[idx].color,life:1});
+          if(!prevSet.has(idx)){ playNote(idx,NOTES[idx].freq); ripple(sx,sy,NOTES[idx].color); }
+          const fd=$(`fd${idx}`); if(fd){fd.style.background=NOTES[idx].color;fd.style.boxShadow=`0 0 14px ${NOTES[idx].color}`;}
+        } else {
+          const fd=$(`fd${idx}`); if(fd){fd.style.background='transparent';fd.style.boxShadow='none';}
+        }
+      });
+    });
+
+    // Laser lines
+    for(let i=0;i<allTips.length;i++) for(let j=i+1;j<allTips.length;j++){
+      const c=NOTES[(i+j)%10].color;
+      cx.shadowBlur=6; cx.shadowColor=c; cx.strokeStyle=c+'44'; cx.lineWidth=1;
+      cx.beginPath(); cx.moveTo(allTips[i].x,allTips[i].y); cx.lineTo(allTips[j].x,allTips[j].y); cx.stroke();
+    }
+    cx.shadowBlur=0;
+
+    // Pitch / tone
+    if(lWrist){const h=1-lWrist.y; pitchMod=.5+h*1.5; $('pitch-fill').style.height=(h*100)+'%';}
+    if(rWrist){const h=1-rWrist.y; toneMod=h; $('tone-fill').style.height=(h*100)+'%';}
+
+    prevSet.forEach(i=>{if(!nowSet.has(i))stopNote(i);});
+    prevSet=new Set(nowSet);
+
+    if(played.length){
+      $('note-display').textContent=played.join(' ');
+      $('chord-display').textContent=played.length>=3?guessChord(played):'';
+    } else {
+      $('note-display').textContent='—';
+      $('chord-display').textContent='CURL FINGERS TO PLAY';
+    }
+  }
+
+  // Trails
+  trails=trails.filter(t=>t.life>.02);
+  trails.forEach(t=>{t.life*=.87; cx.globalAlpha=t.life*.5; cx.fillStyle=t.color; cx.beginPath(); cx.arc(t.x,t.y,5*t.life,0,Math.PI*2); cx.fill();});
+  cx.globalAlpha=1;
+}
+
+function drawSkeleton(lm,color,W,H){
+  [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]].forEach(([a,b])=>{
+    cx.shadowBlur=10; cx.shadowColor=color; cx.strokeStyle=color+'88'; cx.lineWidth=1.5;
+    cx.beginPath(); cx.moveTo((1-lm[a].x)*W,lm[a].y*H); cx.lineTo((1-lm[b].x)*W,lm[b].y*H); cx.stroke();
+  });
+  cx.shadowBlur=0;
+}
+
+function glowDot(x,y,color,r){
+  cx.shadowBlur=22; cx.shadowColor=color;
+  const g=cx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,color); g.addColorStop(1,color+'00');
+  cx.fillStyle=g; cx.beginPath(); cx.arc(x,y,r,0,Math.PI*2); cx.fill(); cx.shadowBlur=0;
+}
+
+function ripple(x,y,color){
+  const d=document.createElement('div'); d.className='ripple';
+  d.style.cssText=`left:${x}px;top:${y}px;width:40px;height:40px;border:2px solid ${color};box-shadow:0 0 10px ${color};`;
+  $('container').appendChild(d); setTimeout(()=>d.remove(),700);
+}
+
+function guessChord(notes){
+  const n=notes.map(x=>x.replace(/\d/,''));
+  if(n.includes('C')&&n.includes('E')&&n.includes('G')) return 'C MAJOR';
+  if(n.includes('A')&&n.includes('C')&&n.includes('E')) return 'A MINOR';
+  return notes.length+'-NOTE CHORD';
+}
+
+// ── Camera Start ──────────────────────────────────────────────────────────────
+async function startCamera() {
+  const btn=$('start-btn');
+  btn.disabled=true; btn.textContent='STARTING…';
+  $('steps').style.display='block';
+  $('err-box').style.display='none';
+
+  // Step 1 — camera permission
+  if(!navigator.mediaDevices?.getUserMedia) {
+    mark(1,false); return err('❌ Camera API not available.\nUse Chrome or Firefox.\nPage must be on HTTPS or localhost.');
+  }
+
+  let stream;
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+    mark(1,true);
+  } catch(e) {
+    mark(1,false);
+    const m={
+      NotAllowedError:'🚫 Permission denied.\n→ Click the camera 🔒 icon in the address bar\n→ Select "Allow"\n→ Reload the page',
+      NotFoundError:'📷 No camera detected on this device.',
+      NotReadableError:'📷 Camera already used by another app.\nClose other camera apps/tabs and retry.',
+      SecurityError:'🔒 HTTPS required.\nHost on GitHub Pages or localhost.',
+    };
+    return err(m[e.name]||'Camera error: '+e.name+'\n'+e.message);
+  }
+
+  const video=$('video');
+  video.srcObject=stream; video.style.display='block';
+  try { await video.play(); } catch(e){ return err('Video play failed: '+e.message); }
+
+  initAudio();
+
+  // Step 2 — MediaPipe
+  mark(2,null);
+  try {
+    const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+    hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.65,minTrackingConfidence:.55});
+    hands.onResults(onResults);
+    const cam=new Camera(video,{onFrame:async()=>{await hands.send({image:video});},width:1280,height:720});
+    await cam.start();
+    mark(2,true); mark(3,true);
+    setTimeout(()=>{ $('launch').style.display='none'; $('hud').style.display='block'; },500);
+  } catch(e) {
+    mark(2,false);
+    err('MediaPipe load failed.\nCheck internet connection.\n'+e.message);
+  }
+}
+
+function mark(n,ok){
+  const el=$('s'+n); if(!el) return;
+  if(ok===null){ el.style.color='#ffd60a'; return; }
+  el.style.color=ok?'#00ffcc':'#ff4444';
+  el.textContent=(ok?'✓ ':'✗ ')+el.textContent.slice(2);
+}
+
+function err(msg){
+  const b=$('err-box'); b.style.display='block'; b.textContent=msg;
+  const btn=$('start-btn'); btn.disabled=false; btn.textContent='↺ TRY AGAIN';
+}
+</script>
+</body>
+</html>
